@@ -503,8 +503,16 @@ async def embedded_media_reason(path: Path, *, timeout_s: float = 60.0) -> str |
     format but can be absent on vendor variants; the trailer check is format-agnostic but
     cannot tell a video from any other appended payload. Either one is a reason to stop.
     """
+    # Local build: a trailer made of nothing but auxiliary JPEG images is not media
+    # a re-encode would silently lose. Huawei phones append a dark helper still (an HDR
+    # fusion frame) behind the primary image; no video, no motion photo markers, and
+    # nothing displays it. Anything else behind EOI still stops the job.
     trailer = _trailer_bytes(path)
-    if trailer is not None and trailer > MAX_HARMLESS_TRAILER_BYTES:
+    if (
+        trailer is not None
+        and trailer > MAX_HARMLESS_TRAILER_BYTES
+        and not _trailer_is_auxiliary_jpegs(path)
+    ):
         return f"{trailer} bytes of payload follow the JPEG end-of-image marker"
 
     if shutil.which("exiftool") is None:
@@ -543,6 +551,31 @@ def _trailer_bytes(path: Path) -> int | None:
             return None if end is None else len(data) - end
     except (OSError, ValueError):
         return None
+
+
+def _trailer_is_auxiliary_jpegs(path: Path) -> bool:
+    """Whether the trailer starts with a JPEG image and holds no video container anywhere.
+
+    The auxiliary image itself is not walked: Huawei's is structurally irregular and is
+    followed by proprietary debug text. A video anywhere in the trailer disqualifies it,
+    whatever precedes: a vendor may glue a preview still in front of the motion photo clip.
+    """
+    try:
+        with (
+            path.open("rb") as handle,
+            mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as data,
+        ):
+            pos = _jpeg_end_offset(data)
+            if pos is None:
+                return False
+            size = len(data)
+            while pos < size and data[pos] == 0:  # zero padding may precede the image
+                pos += 1
+            if data[pos : pos + 3] != b"\xff\xd8\xff":
+                return False
+            return all(data.find(box, pos) < 0 for box in (b"ftyp", b"moov", b"mdat"))
+    except (OSError, ValueError):
+        return False
 
 
 def _jpeg_end_offset(data: mmap.mmap) -> int | None:

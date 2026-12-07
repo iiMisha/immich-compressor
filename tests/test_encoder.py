@@ -15,6 +15,7 @@ from immich_compressor.encoder import (
     MediaProbe,
     _diff_metadata,
     _trailer_bytes,
+    _trailer_is_auxiliary_jpegs,
     _values_match,
     check_sanity,
     compressed_filename,
@@ -771,6 +772,33 @@ async def test_padding_below_the_threshold_is_tolerated(tmp_path: Path) -> None:
     path = tmp_path / "padded.jpg"
     path.write_bytes(_synthetic_jpeg(b"\x00" * 16))
     assert await embedded_media_reason(path) is None
+
+
+# Local build: Huawei appends a dark HDR helper still behind the primary image.
+async def test_auxiliary_jpeg_trailer_is_not_flagged(tmp_path: Path) -> None:
+    path = tmp_path / "huawei.jpg"
+    helper = _synthetic_jpeg() + b"\x00" * 4096 + b"ctrace\x00\x00"
+    path.write_bytes(_synthetic_jpeg(b"\x00" * 2048 + helper))
+    assert _trailer_is_auxiliary_jpegs(path) is True
+    assert await embedded_media_reason(path) is None
+
+
+async def test_video_behind_an_auxiliary_jpeg_is_still_flagged(tmp_path: Path) -> None:
+    """A preview still glued in front of the motion photo clip must not vouch for it."""
+    path = tmp_path / "preview-then-video.jpg"
+    payload = _synthetic_jpeg() + b"\x00\x00\x00\x18ftypmp42" + b"\xab" * 50_000
+    path.write_bytes(_synthetic_jpeg(payload))
+    assert _trailer_is_auxiliary_jpegs(path) is False
+    reason = await embedded_media_reason(path)
+    assert reason is not None and "end-of-image marker" in reason
+
+
+async def test_opaque_trailer_is_flagged(tmp_path: Path) -> None:
+    path = tmp_path / "opaque.jpg"
+    path.write_bytes(_synthetic_jpeg(b"\x7f" * 50_000))
+    assert _trailer_is_auxiliary_jpegs(path) is False
+    reason = await embedded_media_reason(path)
+    assert reason is not None and "end-of-image marker" in reason
 
 
 # The two listings are verbatim `exiftool -listw -XMP-GCamera:all` output, measured on
