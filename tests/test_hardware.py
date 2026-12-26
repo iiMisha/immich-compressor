@@ -380,7 +380,7 @@ def test_balanced_reproduces_the_numbers_this_project_shipped_before() -> None:
     """
     video = next(s for s in VIDEO_ENCODERS if s.encoder == "libx265")
     assert "-crf 26" in video.render(node=None, quality="balanced", threads=2)
-    assert "-quality 82" in IMAGE_ENCODER.render(node=None, quality="balanced", threads=2)
+    assert "-quality 70" in IMAGE_ENCODER.render(node=None, quality="balanced", threads=2)
 
 
 def test_quality_levels_move_the_number_in_the_direction_they_promise() -> None:

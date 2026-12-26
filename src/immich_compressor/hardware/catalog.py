@@ -198,7 +198,8 @@ IMAGE_ENCODER = EncoderSpec(
     label="ImageMagick JPEG",
     match_type="IMAGE",
     suffix=".jpg",
-    quality={"higher": 88, "balanced": 82, "smaller": 75},
+    # Local build: 80 / 70 / 60 instead of the upstream 88 / 82 / 75.
+    quality={"higher": 80, "balanced": 70, "smaller": 60},
     exiftool_copy=True,
     normalize_orientation=True,
     timeout_s=900.0,
@@ -217,9 +218,9 @@ IMAGE_ENCODER = EncoderSpec(
     # measured at 158 368 -> 190 488 bytes — 20 % *larger*, for a second generation of
     # artefacts. So: leave a source alone unless it sits meaningfully above what this
     # preset would write it back at. Four points above the target in each column, which
-    # makes `balanced` the q86 threshold this was measured with; a fixed number instead
-    # would make `smaller` (q75) refuse exactly the q76-q85 sources it shrinks best.
-    min_source_quality={"higher": 92, "balanced": 86, "smaller": 79},
+    # makes `balanced` the q74 threshold. Local build: scaled with the quality table
+    # above (target + 4), instead of the upstream 92 / 86 / 79.
+    min_source_quality={"higher": 84, "balanced": 74, "smaller": 64},
     template="magick {input} -auto-orient -quality $q -interlace Plane {output}",
 )
 
